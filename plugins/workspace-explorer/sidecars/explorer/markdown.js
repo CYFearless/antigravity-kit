@@ -144,7 +144,10 @@
       if (ch === '\\') { j++; continue; }
       if (ch === '$') {
         if (j === startIdx) return -1;
-        if (/\s/.test(text[j - 1])) continue;
+        if (/\s/.test(text[j - 1])) {
+          if (j + 1 < text.length && !/\s/.test(text[j + 1]) && text[j + 1] !== '$') return -1;
+          continue;
+        }
         if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) continue;
         return j;
       }

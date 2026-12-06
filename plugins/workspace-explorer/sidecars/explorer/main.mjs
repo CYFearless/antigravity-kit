@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SidecarApp, Response } from 'sidecar_sdk';
@@ -18,6 +18,12 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = new SidecarApp();
+const BOOT_ID = `${Date.now()}-${process.pid}`;
+const NO_CACHE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+  Pragma: 'no-cache',
+  Expires: '0',
+};
 
 const STATIC = {
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
@@ -27,11 +33,53 @@ const STATIC = {
   '/vendor/katex/katex.min.js': ['vendor/katex/katex.min.js', 'application/javascript; charset=utf-8'],
 };
 
-app.page('/', () => readFileSync(join(__dirname, 'index.html'), 'utf-8'));
+function fileMtime(rel) {
+  try {
+    return Math.trunc(statSync(join(__dirname, rel)).mtimeMs);
+  } catch {
+    return 0;
+  }
+}
+
+function getAssetStamp() {
+  return [
+    'index.html',
+    'styles.css',
+    'markdown.js',
+    'app.js',
+    'vendor/katex/katex.min.js',
+  ].map(fileMtime).join('-');
+}
+
+function renderVersionedIndexHtml() {
+  let html = readFileSync(join(__dirname, 'index.html'), 'utf-8');
+  for (const [route, [relFile]] of Object.entries(STATIC)) {
+    const escaped = route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`((?:href|src)=["'])${escaped}(?:\\?[^"']*)?(["'])`, 'g');
+    html = html.replace(re, `$1${route}?v=${fileMtime(relFile)}$2`);
+  }
+  return html;
+}
+
+app.page('/', () => new Response(renderVersionedIndexHtml(), {
+  contentType: 'text/html; charset=utf-8',
+  headers: NO_CACHE_HEADERS,
+}));
 
 for (const [route, [file, contentType]] of Object.entries(STATIC)) {
-  app.api(route, () => new Response(readFileSync(join(__dirname, file), 'utf-8'), { contentType }), 'GET');
+  app.api(route, () => new Response(readFileSync(join(__dirname, file), 'utf-8'), {
+    contentType,
+    headers: NO_CACHE_HEADERS,
+  }), 'GET');
 }
+
+app.api('/api/version', () => new Response(JSON.stringify({
+  bootId: BOOT_ID,
+  assetStamp: getAssetStamp(),
+}), {
+  contentType: 'application/json; charset=utf-8',
+  headers: NO_CACHE_HEADERS,
+}), 'GET');
 
 const katexFontsDir = join(__dirname, 'vendor', 'katex', 'fonts');
 if (existsSync(katexFontsDir)) {
@@ -93,3 +141,16 @@ app.api('/api/open-system', async (data) => openInSystem(data.root, data.path ||
 }), 'POST');
 
 app.run();
+
+if (process.env.EXPLORER_NO_WATCH !== '1') {
+  const watchFiles = ['main.mjs', 'fs-core.mjs', 'vendor/katex/katex.min.js'];
+  const initialMtimes = watchFiles.map(fileMtime);
+  setInterval(() => {
+    for (let i = 0; i < watchFiles.length; i++) {
+      if (fileMtime(watchFiles[i]) !== initialMtimes[i]) {
+        console.log('[workspace-explorer] backend changed on disk, exiting for auto-restart');
+        process.exit(0);
+      }
+    }
+  }, 2000).unref();
+}

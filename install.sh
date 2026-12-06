@@ -125,6 +125,21 @@ fi
 
 echo ""
 echo "Updated $CONFIG_FILE (enabled: ${PLUGINS[*]})."
+
+EXPLORER_CWD="$PLUGINS_DIR/workspace-explorer/sidecars/explorer"
+for p in $(pgrep -f "main\.mjs" 2>/dev/null || true); do
+  proc_cwd=""
+  if [ -d "/proc/$p" ]; then
+    proc_cwd="$(readlink "/proc/$p/cwd" 2>/dev/null || true)"
+  elif command -v lsof >/dev/null 2>&1; then
+    proc_cwd="$(lsof -a -d cwd -p "$p" -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1 || true)"
+  fi
+  if [ "$proc_cwd" = "$EXPLORER_CWD" ]; then
+    kill "$p" 2>/dev/null || true
+    echo "Restarted running workspace-explorer sidecar (pid $p) to load updated assets."
+  fi
+done
+
 echo ""
 echo "Next steps:"
 echo "  1. Restart Antigravity to load all plugins, skills, MCP servers, and Explorer sidecar."

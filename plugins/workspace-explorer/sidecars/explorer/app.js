@@ -1597,10 +1597,49 @@
       }
     });
 
-    window.addEventListener('focus', () => { void checkActiveTabDiskSync(); });
+    let initialVersion = null;
+    let lastVersionCheckMs = 0;
+    let versionNoticeShown = false;
+
+    async function checkVersionSync(forceInit = false) {
+      const now = Date.now();
+      if (!forceInit && now - lastVersionCheckMs < 3000) return;
+      lastVersionCheckMs = now;
+      try {
+        const res = await fetch('/api/version', { cache: 'no-store' });
+        if (!res.ok) return;
+        const ver = await res.json();
+        if (!ver || !ver.bootId) return;
+        if (!initialVersion) {
+          initialVersion = ver;
+          return;
+        }
+        if (ver.bootId !== initialVersion.bootId || ver.assetStamp !== initialVersion.assetStamp) {
+          const hasDirty = [...(state.tabs?.values?.() || state.tabs || [])].some((t) => t && t.dirty);
+          if (!hasDirty) {
+            window.location.reload();
+          } else if (!versionNoticeShown) {
+            versionNoticeShown = true;
+            toast('Explorer 已更新，保存后刷新即可生效');
+          }
+        }
+      } catch {}
+    }
+
+    window.addEventListener('focus', () => {
+      void checkActiveTabDiskSync();
+      void checkVersionSync();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        void checkActiveTabDiskSync();
+        void checkVersionSync();
+      }
+    });
   }
 
   async function init() {
+    void checkVersionSync(true);
     try {
       const savedW = localStorage.getItem('ex_sb_w');
       if (savedW) $('sidebar').style.width = savedW;
