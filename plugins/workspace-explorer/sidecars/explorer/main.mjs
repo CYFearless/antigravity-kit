@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SidecarApp, Response } from 'sidecar_sdk';
@@ -23,12 +23,26 @@ const STATIC = {
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
   '/markdown.js': ['markdown.js', 'application/javascript; charset=utf-8'],
   '/app.js': ['app.js', 'application/javascript; charset=utf-8'],
+  '/vendor/katex/katex.min.css': ['vendor/katex/katex.min.css', 'text/css; charset=utf-8'],
+  '/vendor/katex/katex.min.js': ['vendor/katex/katex.min.js', 'application/javascript; charset=utf-8'],
 };
 
 app.page('/', () => readFileSync(join(__dirname, 'index.html'), 'utf-8'));
 
 for (const [route, [file, contentType]] of Object.entries(STATIC)) {
   app.api(route, () => new Response(readFileSync(join(__dirname, file), 'utf-8'), { contentType }), 'GET');
+}
+
+const katexFontsDir = join(__dirname, 'vendor', 'katex', 'fonts');
+if (existsSync(katexFontsDir)) {
+  for (const font of readdirSync(katexFontsDir)) {
+    if (!font.endsWith('.woff2')) continue;
+    const fontPath = join(katexFontsDir, font);
+    app.api(`/vendor/katex/fonts/${font}`, () => new Response(readFileSync(fontPath), {
+      contentType: 'font/woff2',
+      headers: { 'Cache-Control': 'public, max-age=86400' },
+    }), 'GET');
+  }
 }
 
 // All filesystem APIs use POST so SidecarApp automatically enforces X-Sidecar-Token authentication.

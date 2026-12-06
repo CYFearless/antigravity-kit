@@ -739,6 +739,20 @@ html, body {
 .md-wrap tr:hover td, .data-table tbody tr:hover td { background: var(--ex-hover); }
 .md-wrap img { max-width: 100%; border-radius: 8px; border: 1px solid var(--ex-border); }
 
+.md-math-block {
+  margin: 1em 0;
+  padding: 10px 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--ex-code-bg);
+  border: 1px solid var(--ex-border);
+  border-radius: 8px;
+}
+
+.md-math-block .katex-display { margin: 0.15em 0; }
+.md-math-inline .katex { font-size: 1.04em; }
+.md-wrap .katex-error { color: #f87171; }
+
 /* Split Markdown View */
 .split-view {
   display: flex;

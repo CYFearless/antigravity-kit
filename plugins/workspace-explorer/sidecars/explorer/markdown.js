@@ -117,13 +117,88 @@
     return id;
   }
 
+  function renderMathExpr(tex, displayMode) {
+    const src = String(tex ?? '').trim();
+    if (!src) return '';
+    const isDisplay = Boolean(displayMode);
+    if (global.katex && typeof global.katex.renderToString === 'function') {
+      const rendered = global.katex.renderToString(src, {
+        displayMode: isDisplay,
+        throwOnError: false,
+        strict: false,
+        trust: false,
+      });
+      return isDisplay
+        ? `<div class="md-math-block">${rendered}</div>`
+        : `<span class="md-math-inline">${rendered}</span>`;
+    }
+    return isDisplay
+      ? `<div class="md-math-block md-math-fallback"><code>${escapeHtml(src)}</code></div>`
+      : `<span class="md-math-inline md-math-fallback"><code>${escapeHtml(src)}</code></span>`;
+  }
+
+  function findClosingDollar(text, startIdx) {
+    for (let j = startIdx; j < text.length; j++) {
+      const ch = text[j];
+      if (ch === '\n' || ch === '\r') return -1;
+      if (ch === '\\') { j++; continue; }
+      if (ch === '$') {
+        if (j === startIdx) return -1;
+        if (/\s/.test(text[j - 1])) continue;
+        if (j + 1 < text.length && /[0-9]/.test(text[j + 1])) continue;
+        return j;
+      }
+    }
+    return -1;
+  }
+
+  function extractInlineDollarMath(text, onMatch) {
+    let out = '';
+    let i = 0;
+    while (i < text.length) {
+      const ch = text[i];
+      if (ch === '\\' && i + 1 < text.length) {
+        out += text.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      if (ch === '$' && text[i + 1] !== '$') {
+        const next = text[i + 1];
+        if (next && !/\s/.test(next)) {
+          const end = findClosingDollar(text, i + 1);
+          if (end > i + 1) {
+            out += onMatch(text.slice(i + 1, end));
+            i = end + 1;
+            continue;
+          }
+        }
+      }
+      out += ch;
+      i++;
+    }
+    return out;
+  }
+
   function renderInline(raw) {
-    const codeSlots = [];
-    let s = String(raw || '').replace(/`([^`]+)`/g, (_, code) => {
-      const idx = codeSlots.length;
-      codeSlots.push(`<code>${escapeHtml(code)}</code>`);
-      return `\u0000CODE${idx}\u0000`;
-    });
+    const slots = [];
+    const putSlot = (html) => {
+      const idx = slots.length;
+      slots.push(html);
+      return `\u0000SLOT${idx}\u0000`;
+    };
+
+    let s = String(raw || '').replace(/`([^`]+)`/g, (_, code) => putSlot(`<code>${escapeHtml(code)}</code>`));
+
+    // Display math inside inline/table contexts
+    s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => putSlot(renderMathExpr(tex, true)));
+    s = s.replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) => putSlot(renderMathExpr(tex, true)));
+
+    // Inline math: \( ... \) and $ ... $
+    s = s.replace(/\\\(([\s\S]+?)\\\)/g, (_, tex) => putSlot(renderMathExpr(tex, false)));
+    s = extractInlineDollarMath(s, (tex) => putSlot(renderMathExpr(tex, false)));
+
+    // Escaped literal dollar outside math/code
+    s = s.replace(/\\\$/g, () => putSlot('$'));
 
     s = escapeHtml(s);
 
@@ -153,15 +228,71 @@
     s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
     s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
     s = s.replace(/(^|[^\*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
+    s = s.replace(/\n/g, '<br />');
 
-    return s.replace(/\u0000CODE(\d+)\u0000/g, (_, i) => codeSlots[Number(i)]);
+    return s.replace(/\u0000SLOT(\d+)\u0000/g, (_, i) => slots[Number(i)]);
   }
 
   function splitTableRow(line) {
     let trimmed = line.trim();
     if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
-    if (trimmed.endsWith('|')) trimmed = trimmed.slice(0, -1);
-    return trimmed.split('|').map((c) => c.trim());
+    if (trimmed.endsWith('|') && !trimmed.endsWith('\\|')) trimmed = trimmed.slice(0, -1);
+
+    const cells = [];
+    let cur = '';
+    let inCode = false;
+    let inParenMath = false;
+    let dollarEnd = -1;
+
+    for (let i = 0; i < trimmed.length; i++) {
+      const ch = trimmed[i];
+      if (!inCode && dollarEnd === -1 && !inParenMath && ch === '\\') {
+        if (trimmed[i + 1] === '|') {
+          cur += '|';
+          i++;
+          continue;
+        }
+        if (trimmed[i + 1] === '(') {
+          inParenMath = true;
+          cur += '\\(';
+          i++;
+          continue;
+        }
+      }
+      if (inParenMath && ch === '\\' && trimmed[i + 1] === ')') {
+        inParenMath = false;
+        cur += '\\)';
+        i++;
+        continue;
+      }
+      if (dollarEnd === -1 && !inParenMath && ch === '`') {
+        inCode = !inCode;
+        cur += ch;
+        continue;
+      }
+      if (!inCode && !inParenMath && dollarEnd === -1 && ch === '$' && trimmed[i + 1] !== '$' && !(i > 0 && trimmed[i - 1] === '\\')) {
+        const next = trimmed[i + 1];
+        if (next && !/\s/.test(next)) {
+          const end = findClosingDollar(trimmed, i + 1);
+          if (end > i + 1) dollarEnd = end;
+        }
+        cur += ch;
+        continue;
+      }
+      if (dollarEnd !== -1) {
+        cur += ch;
+        if (i === dollarEnd) dollarEnd = -1;
+        continue;
+      }
+      if (!inCode && !inParenMath && ch === '|') {
+        cells.push(cur.trim());
+        cur = '';
+        continue;
+      }
+      cur += ch;
+    }
+    cells.push(cur.trim());
+    return cells;
   }
 
   function isTableSep(line) {
@@ -193,11 +324,61 @@
         }
         if (i < lines.length) i++;
         const rawCode = codeLines.join('\n');
+        if (lang.toLowerCase() === 'math') {
+          out.push(renderMathExpr(rawCode, true));
+          continue;
+        }
         const highlighted = highlightCode(rawCode, lang);
         out.push(
           `<div class="md-code-block"><div class="md-code-head"><span>${escapeHtml(lang || 'text')}</span><button class="icon-btn copy-code-btn" data-copy-code="${escapeHtml(rawCode)}">复制</button></div><pre><code>${highlighted}</code></pre></div>`
         );
         continue;
+      }
+
+      // Block display math: $$ ... $$ or \[ ... \]
+      const trimmedLine = line.trim();
+      const singleDollarBlock = /^\$\$(.+?)\$\$\s*$/.exec(trimmedLine);
+      if (singleDollarBlock) {
+        out.push(renderMathExpr(singleDollarBlock[1], true));
+        i++;
+        continue;
+      }
+      if (trimmedLine.startsWith('$$') && !trimmedLine.slice(2).includes('$$')) {
+        let closeIdx = -1;
+        for (let k = i + 1; k < lines.length; k++) {
+          if (lines[k].includes('$$')) { closeIdx = k; break; }
+        }
+        if (closeIdx !== -1) {
+          const mathLines = [trimmedLine.slice(2)];
+          for (let k = i + 1; k < closeIdx; k++) mathLines.push(lines[k]);
+          const closePos = lines[closeIdx].indexOf('$$');
+          mathLines.push(lines[closeIdx].slice(0, closePos));
+          out.push(renderMathExpr(mathLines.join('\n'), true));
+          i = closeIdx + 1;
+          continue;
+        }
+      }
+
+      const singleBracketBlock = /^\\\[(.+?)\\\]\s*$/.exec(trimmedLine);
+      if (singleBracketBlock) {
+        out.push(renderMathExpr(singleBracketBlock[1], true));
+        i++;
+        continue;
+      }
+      if (trimmedLine.startsWith('\\[') && !trimmedLine.slice(2).includes('\\]')) {
+        let closeIdx = -1;
+        for (let k = i + 1; k < lines.length; k++) {
+          if (lines[k].includes('\\]')) { closeIdx = k; break; }
+        }
+        if (closeIdx !== -1) {
+          const mathLines = [trimmedLine.slice(2)];
+          for (let k = i + 1; k < closeIdx; k++) mathLines.push(lines[k]);
+          const closePos = lines[closeIdx].indexOf('\\]');
+          mathLines.push(lines[closeIdx].slice(0, closePos));
+          out.push(renderMathExpr(mathLines.join('\n'), true));
+          i = closeIdx + 1;
+          continue;
+        }
       }
 
       // Heading
@@ -282,6 +463,8 @@
         lines[i].trim() &&
         !/^(#{1,6})\s+/.test(lines[i]) &&
         !/^(`{3,}|~{3,})/.test(lines[i].trim()) &&
+        !/^\s*\$\$/.test(lines[i]) &&
+        !/^\s*\\\[/.test(lines[i]) &&
         !/^\s*>\s?/.test(lines[i]) &&
         !/^\s*[-*+]\s+/.test(lines[i]) &&
         !/^\s*\d+\.\s+/.test(lines[i]) &&
@@ -290,7 +473,7 @@
         pLines.push(lines[i]);
         i++;
       }
-      out.push(`<p>${renderInline(pLines.join('<br />'))}</p>`);
+      out.push(`<p>${renderInline(pLines.join('\n'))}</p>`);
     }
 
     return out.join('\n');

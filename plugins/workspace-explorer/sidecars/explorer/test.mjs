@@ -73,14 +73,50 @@ try {
     assert.ok(pptxRes.slides.length > 0, 'Expected extracted slides from PPTX');
   }
 
-  // 6. Markdown XSS sanitization, table rendering, outline, CSV parsing
+  // 6. Markdown XSS sanitization, KaTeX math rendering, table rendering, outline, CSV parsing
   const sandbox = { window: {} };
+  vm.runInNewContext(readFileSync(join(__dirname, 'vendor/katex/katex.min.js'), 'utf8'), sandbox);
+  if (sandbox.katex && !sandbox.window.katex) sandbox.window.katex = sandbox.katex;
   vm.runInNewContext(readFileSync(join(__dirname, 'markdown.js'), 'utf8'), sandbox);
   const R = sandbox.window.ExplorerRender;
   const html = R.renderMarkdown('# 标题\n\n[xss](javascript:alert(1))\n\n<script>alert(1)</script>\n\n| K | V |\n| --- | --- |\n| a | b |');
   assert.ok(!html.includes('<script>'));
   assert.ok(!html.includes('javascript:'));
   assert.ok(html.includes('<table>'));
+
+  const mathMd = [
+    '行内 $a < x_j \\le b$ 与中文 $R=(卖出净收入)/买入$ 以及 \\(C^{raw}_t\\ge5\\) 和 \\(\\sigma<0.005\\)。',
+    '多行段落第2行。',
+    '',
+    '$$Z_t(x)=\\frac{x_t-\\mu}{\\sigma}$$',
+    '',
+    '\\[',
+    'P^{(t)}_{i,s}=P^{raw}_{i,s}\\frac{F_{i,s}}{F_{i,t}},\\qquad s\\le t',
+    '\\]',
+    '',
+    '```math',
+    '\\sum_{j=0}^{4} f_{t-j}',
+    '```',
+    '',
+    '| 因子 | 公式 | 价格 |',
+    '| --- | --- | --- |',
+    '| 冲击 | $\\sum_{j=0}^4 f_{t-j}$ | $100 and $200 |',
+    '',
+    '预算 $100 and $200 与转义 \\$50 以及代码 `$x$` 不应被当作公式。',
+    '',
+    'XSS测试 $\\href{javascript:alert(1)}{x}$。',
+  ].join('\n');
+  const mathHtml = R.renderMarkdown(mathMd);
+  assert.ok(!mathHtml.includes('katex-error'), 'Expected zero KaTeX parse errors');
+  assert.ok(mathHtml.includes('class="md-math-inline"'), 'Expected inline math span');
+  assert.ok(mathHtml.includes('class="md-math-block"'), 'Expected display math block');
+  assert.ok(mathHtml.includes('katex-display'), 'Expected KaTeX display rendering');
+  assert.ok(mathHtml.includes('<br />'), 'Expected multi-line paragraph line break');
+  assert.ok(!mathHtml.includes('&lt;br /&gt;'), 'Must not escape <br />');
+  assert.ok(mathHtml.includes('$100 and $200'), 'Currency must remain literal text');
+  assert.ok(mathHtml.includes('$50'), 'Escaped dollar must render as literal $50');
+  assert.ok(mathHtml.includes('<code>$x$</code>'), 'Inline code must stay literal');
+  assert.ok(!/<a\b[^>]*javascript:/i.test(mathHtml), 'KaTeX trust:false must block javascript: links');
   const outline = R.extractOutline('text', '.py', 'class Alpha:\n    def run(self):\n        pass\n');
   assert.equal(outline.length, 2);
   const tbl = R.parseTableData('a,b\n"1,2",3\n', '.csv');
@@ -90,7 +126,7 @@ try {
   deleteEntry(root, 'script.py');
   assert.throws(() => deleteEntry(root, ''), /Cannot delete workspace root/);
 
-  console.log('ALL TESTS PASSED (security, CRUD, search, sqlite, pptx, markdown/XSS, csv)');
+  console.log('ALL TESTS PASSED (security, CRUD, search, sqlite, pptx, markdown/XSS/KaTeX, csv)');
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
