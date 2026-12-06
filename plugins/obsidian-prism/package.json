@@ -1,0 +1,45 @@
+{
+  "name": "obsidian-prism",
+  "version": "1.0.9-beta.5",
+  "description": "Obsidian Prism (黑曜棱镜) — Optical UI & Motion Suite for Antigravity. Unified 4-tier spring choreography, daylight crystal themes, 512K telemetry vial, reasoning effort slider, and dual-mode thought translator.",
+  "license": "GPL-3.0-only",
+  "author": "RMvdesi",
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RMvdesi/obsidian-prism.git"
+  },
+  "homepage": "https://github.com/RMvdesi/obsidian-prism#readme",
+  "bugs": {
+    "url": "https://github.com/RMvdesi/obsidian-prism/issues"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "keywords": [
+    "antigravity",
+    "theme",
+    "optical-ui",
+    "spring-motion",
+    "webgl2",
+    "telemetry",
+    "thought-translator"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs test/gates/*.test.mjs",
+    "test:gates": "node scripts/run-tests.mjs --gates",
+    "test:fast": "node scripts/run-tests.mjs --fast",
+    "version:check": "node scripts/bump-version.mjs --check",
+    "compat:probe": "node scripts/probe-host-compat.mjs",
+    "workbench": "node workbench/server.cjs",
+    "inject": "node inject.js",
+    "watch": "node inject.js --watch",
+    "daemon": "node sidecars/daemon/main.mjs",
+    "remove": "node remove.js",
+    "install:plugin": "node tools/install-plugin.cjs --install",
+    "archive:conversations": "node sidecars/daemon/conversation-archive.mjs",
+    "build:installer": "node scripts/build-installer.mjs --out dist/obsidian-prism-installer.exe",
+    "build:macos": "node scripts/build-macos.mjs",
+    "build:agy-dock": "node scripts/build-agy-dock-zip.mjs"
+  }
+}

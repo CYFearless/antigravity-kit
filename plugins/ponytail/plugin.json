@@ -1,0 +1,18 @@
+{
+  "name": "ponytail",
+  "displayName": "Ponytail",
+  "version": "5.3.3",
+  "description": "Lazy senior dev mode for AI agents: forces the smallest complete change that works (YAGNI, reuse, stdlib first) plus code review and codebase audit skills.",
+  "logo": "assets/logo.png",
+  "author": {
+    "name": "Dietrich Gebert",
+    "url": "https://github.com/DietrichGebert"
+  },
+  "homepage": "https://github.com/DietrichGebert/ponytail",
+  "repository": "https://github.com/DietrichGebert/ponytail",
+  "suggestedPrompts": [
+    "Review my uncommitted changes for bugs, risks, and over-engineering",
+    "Audit this codebase for dead code and unnecessary abstractions",
+    "Switch to Ponytail ultra mode and find the smallest fix for this task"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "workspace-explorer",
+  "displayName": "Workspace Explorer",
+  "version": "1.0.0",
+  "description": "Cursor-aligned side-pane workspace explorer with directory tree, full-text search, multi-tab Markdown/code editor & preview, SQLite/PPTX/CSV viewers, and quote-to-chat.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the Workspace Explorer side panel",
+    "Browse and preview project Markdown and code files",
+    "Inspect project SQLite tables and search across files"
+  ]
+}

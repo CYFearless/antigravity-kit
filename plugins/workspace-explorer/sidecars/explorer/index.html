@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Explorer</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <aside id="sidebar" class="sidebar" aria-label="Workspace Sidebar">
+      <div class="sidebar-top">
+        <div class="mode-switch" role="tablist">
+          <button id="mode-files" class="mode-btn active" role="tab" aria-selected="true" title="文件资源管理器">文件</button>
+          <button id="mode-search" class="mode-btn" role="tab" aria-selected="false" title="全局文本搜索 (⌘⇧F)">搜索</button>
+        </div>
+        <div class="sidebar-top-actions">
+          <button id="btn-quick-open" class="icon-btn" title="快速打开文件 (⌘P)">⌘P</button>
+          <button id="btn-toggle-sidebar" class="icon-btn" title="折叠侧栏 (⌘B)">⇤</button>
+        </div>
+      </div>
+
+      <!-- Explorer View -->
+      <div id="pane-files" class="sidebar-pane">
+        <div class="root-bar">
+          <select id="root-select" class="root-select" title="切换工作区"></select>
+          <div class="root-actions">
+            <button id="btn-open-folder" class="icon-btn" title="打开/切换本地目录">📁</button>
+            <button id="btn-new-file" class="icon-btn" title="新建文件">+F</button>
+            <button id="btn-new-dir" class="icon-btn" title="新建文件夹">+D</button>
+            <button id="btn-refresh-tree" class="icon-btn" title="刷新目录">↻</button>
+            <button id="btn-collapse-all" class="icon-btn" title="全部折叠">⊟</button>
+            <button id="btn-toggle-hidden" class="icon-btn" title="显示/隐藏点文件">.*</button>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <input id="tree-filter" class="input-sm" type="search" placeholder="过滤文件或路径…" autocomplete="off" />
+        </div>
+        <div id="tree-root" class="tree-root" role="tree"></div>
+        <div id="outline-panel" class="outline-panel">
+          <button id="outline-toggle" class="outline-header" type="button">
+            <span class="outline-chev">▾</span>
+            <span>OUTLINE</span>
+            <span id="outline-count" class="outline-count">0</span>
+          </button>
+          <div id="outline-list" class="outline-list"></div>
+        </div>
+      </div>
+
+      <!-- Search View -->
+      <div id="pane-search" class="sidebar-pane" hidden>
+        <div class="search-box">
+          <div class="search-input-row">
+            <input id="search-input" class="input-sm" type="search" placeholder="全项目搜索内容…" autocomplete="off" />
+            <button id="search-case" class="toggle-chip" title="区分大小写">Aa</button>
+            <button id="search-regex" class="toggle-chip" title="正则表达式">.*</button>
+          </div>
+          <div id="search-meta" class="search-meta">输入关键词回车搜索</div>
+        </div>
+        <div id="search-results" class="search-results"></div>
+      </div>
+    </aside>
+
+    <div id="splitter" class="splitter" title="拖拽调整宽度"></div>
+
+    <main id="main" class="main">
+      <div class="tabbar-wrap">
+        <button id="btn-expand-sidebar" class="icon-btn expand-sidebar-btn" title="展开文件树 (⌘B)" hidden>⇥</button>
+        <div id="tab-bar" class="tab-bar" role="tablist"></div>
+        <button id="btn-tab-add" class="icon-btn tab-add-btn" title="快速打开文件 (⌘P)">+</button>
+      </div>
+
+      <div id="toolbar" class="toolbar" hidden>
+        <div id="breadcrumbs" class="breadcrumbs"></div>
+        <div class="toolbar-actions">
+          <div id="view-modes" class="segmented"></div>
+          <button id="btn-quote" class="action-btn" title="复制 @路径 或把选中代码批注到对话">@ 引用</button>
+          <button id="btn-open-native" class="action-btn" title="在 Antigravity 原生标签页打开">↗ 原生</button>
+          <button id="btn-save" class="action-btn primary" title="保存 (⌘S)" hidden>保存</button>
+          <button id="btn-find" class="icon-btn" title="页内查找 (⌘F)">🔍</button>
+          <button id="btn-reload-file" class="icon-btn" title="从磁盘重新加载">↻</button>
+          <button id="btn-reveal" class="icon-btn" title="在 Finder 中显示">📂</button>
+        </div>
+      </div>
+
+      <div id="disk-banner" class="banner" hidden>
+        <span id="disk-banner-text">文件在磁盘上已被修改</span>
+        <div class="banner-actions">
+          <button id="btn-banner-reload" class="action-btn">重新加载</button>
+          <button id="btn-banner-force" class="action-btn">覆盖保存</button>
+          <button id="btn-banner-dismiss" class="icon-btn">✕</button>
+        </div>
+      </div>
+
+      <div id="find-bar" class="find-bar" hidden>
+        <input id="find-input" class="input-sm" type="search" placeholder="在当前文件中查找…" autocomplete="off" />
+        <span id="find-count" class="find-count">0 / 0</span>
+        <button id="find-prev" class="icon-btn" title="上一个 (Shift+Enter)">↑</button>
+        <button id="find-next" class="icon-btn" title="下一个 (Enter)">↓</button>
+        <button id="find-close" class="icon-btn" title="关闭 (Esc)">✕</button>
+      </div>
+
+      <div id="viewport" class="viewport"></div>
+    </main>
+  </div>
+
+  <!-- Context Menu -->
+  <div id="ctx-menu" class="ctx-menu" hidden></div>
+
+  <!-- Quick Open Modal (Cmd+P) -->
+  <div id="quick-open" class="modal-backdrop" hidden>
+    <div class="modal-card quick-open-card">
+      <input id="quick-open-input" class="quick-open-input" type="search" placeholder="输入文件名或路径快速打开… (↑↓ 选择，Enter 打开)" autocomplete="off" />
+      <div id="quick-open-list" class="quick-open-list"></div>
+    </div>
+  </div>
+
+  <!-- Quote-to-Chat Comment Popover -->
+  <div id="quote-modal" class="modal-backdrop" hidden>
+    <div class="modal-card quote-card">
+      <div class="quote-header">
+        <span id="quote-target">引用到对话</span>
+        <button id="quote-close" class="icon-btn">✕</button>
+      </div>
+      <pre id="quote-snippet" class="quote-snippet"></pre>
+      <textarea id="quote-comment" class="quote-textarea" rows="3" placeholder="输入你想对这段内容提出的问题或说明（留空则仅附带引用）…"></textarea>
+      <div class="quote-footer">
+        <button id="quote-copy-ref" class="action-btn">仅复制 @路径</button>
+        <button id="quote-send" class="action-btn primary">附加到下一条对话</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-DOM Input / Confirm Dialog (works inside sandboxed iframes where window.prompt/confirm are blocked) -->
+  <div id="dialog-modal" class="modal-backdrop" hidden>
+    <div class="modal-card quote-card">
+      <div class="quote-header">
+        <span id="dialog-title">输入</span>
+        <button id="dialog-close" class="icon-btn">✕</button>
+      </div>
+      <div id="dialog-message" style="font-size:12.5px;color:var(--ex-fg-2)"></div>
+      <input id="dialog-input" class="input-sm" type="text" autocomplete="off" hidden />
+      <div class="quote-footer">
+        <button id="dialog-cancel" class="action-btn">取消</button>
+        <button id="dialog-ok" class="action-btn primary">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/markdown.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

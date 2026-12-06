@@ -1,0 +1,7 @@
+.DS_Store
+*.log
+*.pid
+.bundle-cache/
+node_modules/
+.agy-install.json
+repo-meta.json

@@ -1,0 +1,21 @@
+{
+  "command": "node",
+  "args": ["main.mjs"],
+  "restart_policy": "always",
+  "display_name": "Explorer",
+  "description": "Cursor-aligned workspace file explorer with directory tree, full-text search, multi-tab Markdown/code viewer & editor, SQLite/PPTX/CSV preview, and quote-to-chat.",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "Explorer",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Explorer"
+      }
+    ]
+  }
+}
